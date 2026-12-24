@@ -138,6 +138,10 @@ class _Merger:
         for trace in traces:
             if trace.get("type") == "splom":
                 _splom_axes(trace, layout)
+        for i, shape in enumerate(layout.get("shapes") or ()):
+            # Plotly numbers unnamed shapes, and merging changes their position.
+            if shape.get("showlegend") and not (shape.get("name") or _label(shape)):
+                shape["name"] = f"shape {i}"
 
         names = self._names(traces, layout)
         rect = self._rect(traces, layout, box)
@@ -163,15 +167,16 @@ class _Merger:
 
         for kind in ("annotations", "shapes", "images"):
             for item in layout.get(kind) or ():
+                if kind == "shapes":
+                    self._shape(item, names, prefix)
                 self.layout[kind].append(rect.item(kind, item, names))
         self._title(layout, rect)
         self._shared(layout)
 
     def _names(self, traces, layout):
         """Map each numbered layout object of the figure to a free name."""
-        # Express writes layout.legend on every figure, including a choropleth
-        # whose only scale is the color bar. Treating that key as a real legend
-        # sets showlegend and draws a square beside the bar.
+        # Express often writes layout.legend even if the only scale is the color
+        # bar. Treating that key as a real legend draws a square beside the bar.
         keys = [k for k in layout if KEY.match(k) and not k.startswith("legend")]
         for t in traces:
             if t.get("type", "scatter") in _cartesian():
@@ -183,6 +188,10 @@ class _Merger:
             if "legend" in t:
                 keys.append(t["legend"])
             keys += [c["coloraxis"] for c in _dicts(t) if "coloraxis" in c]
+        keys += [
+            s["legend"] for s in layout.get("shapes") or ()
+            if s.get("showlegend") and "legend" in s
+        ]
         if _has_legend(traces, layout):
             keys.append("legend")
         names = {}
@@ -200,6 +209,7 @@ class _Merger:
             shown = [str(t.get("name", "")) for t in traces if _in_legend(t)]
             if any(t.get("type") in ("pie", "sunburst") for t in traces):
                 shown += [str(v) for t in traces for v in _labels(t)]
+            shown += [str(s.get("name") or _label(s)) for s in _legend_shapes(layout)]
             legend = layout.get("legend") or {}
             heading = str((legend.get("title") or {}).get("text") or "")
             right += min(200, 48 + 7 * max(map(len, [*shown, heading]), default=0))
@@ -268,6 +278,14 @@ class _Merger:
                 trace[attr] = prefix + str(trace[attr])
         if kind in BARS and len(self.barmodes) > 1:
             self._bar(trace, prefix, layout)
+
+    def _shape(self, shape, names, prefix):
+        if shape.get("legendgroup"):
+            shape["legendgroup"] = prefix + str(shape["legendgroup"])
+        if shape.get("showlegend"):
+            shape["showlegend"] = "legend" in names
+            if shape["showlegend"]:
+                shape["legend"] = names[shape.get("legend", "legend")]
 
     def _bar(self, trace, prefix, layout):
         # barmode is global. In "relative" mode, traces are only stacked when they
@@ -457,6 +475,15 @@ def _labels(trace):
     return () if labels is None or isinstance(labels, dict) else labels
 
 
+def _label(shape):
+    return (shape.get("label") or {}).get("text")
+
+
+def _legend_shapes(layout):
+    shapes = layout.get("shapes") or ()
+    return [s for s in shapes if s.get("showlegend") and s.get("visible") is not False]
+
+
 def _in_legend(trace):
     """Traces drawn with a color scale stay out of the legend unless asked."""
     return bool(trace.get("showlegend", trace.get("type") not in NO_LEGEND))
@@ -466,6 +493,8 @@ def _has_legend(traces, layout):
     """Follow the rule of plotly: two traces, a pie, or an explicit showlegend."""
     if layout.get("showlegend") is False:
         return False
+    if _legend_shapes(layout):
+        return True
     shown = [
         t for t in traces
         if _in_legend(t)
