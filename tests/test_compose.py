@@ -139,3 +139,91 @@ def test_bad_input():
         row("figure")
     with pytest.raises(ValueError, match="space"):
         compose([FIGURES["scatter"]()] * 5, width=300)
+
+
+def test_continuous_color_does_not_grow_a_legend():
+    line = px.line(x=[1, 2], y=[1, 2])
+    countries = px.choropleth(locations=["CHL", "ARG"], color=[1, 2])
+    fig = compose([line, countries])
+    assert fig.data[-1].showlegend is False
+    assert "legend2" not in fig.layout
+    assert fig.layout.coloraxis.colorbar.x > fig.layout.geo.domain.x[1]
+
+    mapped = px.choropleth_map(locations=["CHL", "ARG"], color=[1, 2])
+    fig = compose([line, mapped])
+    assert fig.data[-1].showlegend is False
+    assert "legend2" not in fig.layout
+
+    heat = px.density_heatmap(x=[1, 1, 2], y=[1, 2, 2])
+    fig = compose([line, heat])
+    assert fig.data[-1].showlegend is False
+
+    discrete = px.choropleth(locations=["CHL", "ARG", "PER"], color=["a", "b", "a"])
+    fig = compose([line, discrete])
+    assert [t.showlegend for t in fig.data if t.type == "choropleth"] == [True, True]
+
+
+def test_several_color_scales_do_not_grow_a_legend():
+    tips = px.data.tips()
+    facets = px.density_heatmap(tips, x="total_bill", y="tip", facet_col="sex")
+    maps = go.Figure([go.Choropleth(locations=[c], z=[1]) for c in ("CHL", "ARG")])
+    for figure in (facets, maps):
+        fig = compose([figure])
+        assert [t.showlegend for t in fig.data] == [False, False]
+        assert "legend" not in fig.to_dict()["layout"]
+
+    # A real legend beside it keeps its entries, and an explicit one is obeyed.
+    mixed = go.Figure([go.Scatter(y=[1, 2], name="a"), go.Scatter(y=[2, 1], name="b"),
+                       go.Heatmap(z=[[1, 2]])])
+    assert [t.showlegend for t in compose([mixed]).data] == [True, True, False]
+    maps.update_traces(showlegend=True)
+    assert [t.showlegend for t in compose([maps]).data] == [True, True]
+
+
+def _line(**kwargs):
+    return dict(type="line", x0=0, x1=1, y0=0, y1=1, showlegend=True, **kwargs)
+
+
+def test_shape_legend_is_kept():
+    shapes = go.Figure().add_shape(**_line(name="Threshold"))
+    shapes.update_layout(legend=dict(title_text="Limits", bgcolor="red"))
+    fig = compose([shapes])
+    assert fig.layout.legend.title.text == "Limits"
+    assert fig.layout.legend.bgcolor == "red"
+    assert fig.layout.shapes[0].showlegend is True
+
+
+def test_shapes_in_a_second_legend():
+    shapes = go.Figure().add_shape(**_line(name="a", legend="legend2", legendgroup="g"))
+    shapes.update_layout(legend2=dict(title_text="Limits"))
+    fig = compose([px.line(x=[1, 2], y=[1, 2]), shapes])
+    shape = fig.layout.shapes[0]
+    assert fig.layout[shape.legend].title.text == "Limits"
+    assert fig.layout[shape.legend].x > shape.x1
+    assert shape.legendgroup == "f2-g"
+
+
+def test_unnamed_shapes_keep_their_names():
+    other = go.Figure().add_shape(**_line())
+    shapes = go.Figure().add_shape(**_line()).add_shape(**_line(label_text="Limit"))
+    fig = compose([other, shapes])
+    assert [s.name for s in fig.layout.shapes] == ["shape 0", "shape 0", None]
+    assert [s.legend for s in fig.layout.shapes] == ["legend", "legend2", "legend2"]
+
+
+def test_traces_and_shapes_share_a_legend():
+    mixed = go.Figure(go.Scatter(y=[1, 2], name="a")).add_shape(**_line(name="b"))
+    mixed.add_trace(go.Heatmap(z=[[1, 2]]))
+    fig = compose([mixed])
+    assert [t.showlegend for t in fig.data] == [True, False]
+    assert fig.data[0].legend == fig.layout.shapes[0].legend == "legend"
+
+    mixed.update_layout(showlegend=False)
+    fig = compose([mixed, px.line(x=[1, 2], y=[1, 2], color=["a", "b"])])
+    assert fig.layout.shapes[0].showlegend is False
+
+
+def test_axes_without_traces_stay_in_their_panel():
+    shapes = go.Figure().add_shape(**_line()).update_layout(xaxis_title="x", yaxis_title="y")
+    fig = compose([px.line(x=[1, 2], y=[1, 2]), shapes])
+    assert (fig.layout.xaxis2.anchor, fig.layout.yaxis2.anchor) == ("y2", "x2")
