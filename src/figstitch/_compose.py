@@ -164,7 +164,10 @@ class _Merger:
 
     def _names(self, traces, layout):
         """Map each numbered layout object of the figure to a free name."""
-        keys = [k for k in layout if KEY.match(k)]
+        # Express writes layout.legend on every figure, including a choropleth
+        # whose only scale is the color bar. Treating that key as a real legend
+        # sets showlegend and draws a square beside the bar.
+        keys = [k for k in layout if KEY.match(k) and not k.startswith("legend")]
         for t in traces:
             if t.get("type", "scatter") in _cartesian():
                 keys += [_long(t.get("xaxis", "x")), _long(t.get("yaxis", "y"))]

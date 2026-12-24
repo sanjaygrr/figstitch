@@ -139,3 +139,25 @@ def test_bad_input():
         row("figure")
     with pytest.raises(ValueError, match="space"):
         compose([FIGURES["scatter"]()] * 5, width=300)
+
+
+def test_continuous_color_does_not_grow_a_legend():
+    line = px.line(x=[1, 2], y=[1, 2])
+    countries = px.choropleth(locations=["CHL", "ARG"], color=[1, 2])
+    fig = compose([line, countries])
+    assert fig.data[-1].showlegend is False
+    assert "legend2" not in fig.layout
+    assert fig.layout.coloraxis.colorbar.x > fig.layout.geo.domain.x[1]
+
+    mapped = px.choropleth_map(locations=["CHL", "ARG"], color=[1, 2])
+    fig = compose([line, mapped])
+    assert fig.data[-1].showlegend is False
+    assert "legend2" not in fig.layout
+
+    heat = px.density_heatmap(x=[1, 1, 2], y=[1, 2, 2])
+    fig = compose([line, heat])
+    assert fig.data[-1].showlegend is False
+
+    discrete = px.choropleth(locations=["CHL", "ARG", "PER"], color=["a", "b", "a"])
+    fig = compose([line, discrete])
+    assert [t.showlegend for t in fig.data if t.type == "choropleth"] == [True, True]
