@@ -221,3 +221,9 @@ def test_traces_and_shapes_share_a_legend():
     mixed.update_layout(showlegend=False)
     fig = compose([mixed, px.line(x=[1, 2], y=[1, 2], color=["a", "b"])])
     assert fig.layout.shapes[0].showlegend is False
+
+
+def test_axes_without_traces_stay_in_their_panel():
+    shapes = go.Figure().add_shape(**_line()).update_layout(xaxis_title="x", yaxis_title="y")
+    fig = compose([px.line(x=[1, 2], y=[1, 2]), shapes])
+    assert (fig.layout.xaxis2.anchor, fig.layout.yaxis2.anchor) == ("y2", "x2")

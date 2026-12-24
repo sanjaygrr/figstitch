@@ -246,6 +246,11 @@ class _Merger:
                 if _long(t.get(key[:5], key[0])) == key:
                     axis["anchor"] = _short(_long(t.get(other, other[0])))
                     break
+            else:
+                # Without traces, plotly would place the axis on the first panel.
+                cross = [n for n in names if n.startswith(other)]
+                if cross:
+                    axis["anchor"] = _short(cross[0])
         for attr in ("anchor", "matches", "overlaying", "scaleanchor"):
             if _long(axis.get(attr)) in names:
                 axis[attr] = _short(names[_long(axis[attr])])
