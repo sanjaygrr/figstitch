@@ -161,3 +161,20 @@ def test_continuous_color_does_not_grow_a_legend():
     discrete = px.choropleth(locations=["CHL", "ARG", "PER"], color=["a", "b", "a"])
     fig = compose([line, discrete])
     assert [t.showlegend for t in fig.data if t.type == "choropleth"] == [True, True]
+
+
+def test_several_color_scales_do_not_grow_a_legend():
+    tips = px.data.tips()
+    facets = px.density_heatmap(tips, x="total_bill", y="tip", facet_col="sex")
+    maps = go.Figure([go.Choropleth(locations=[c], z=[1]) for c in ("CHL", "ARG")])
+    for figure in (facets, maps):
+        fig = compose([figure])
+        assert [t.showlegend for t in fig.data] == [False, False]
+        assert "legend" not in fig.to_dict()["layout"]
+
+    # A real legend beside it keeps its entries, and an explicit one is obeyed.
+    mixed = go.Figure([go.Scatter(y=[1, 2], name="a"), go.Scatter(y=[2, 1], name="b"),
+                       go.Heatmap(z=[[1, 2]])])
+    assert [t.showlegend for t in compose([mixed]).data] == [True, True, False]
+    maps.update_traces(showlegend=True)
+    assert [t.showlegend for t in compose([maps]).data] == [True, True]

@@ -16,6 +16,11 @@ KEY = re.compile(rf"^({'|'.join(NUMBERED)})(\d*)$")
 GROUPS = (
     "alignmentgroup", "bingroup", "legendgroup", "offsetgroup", "scalegroup", "stackgroup",
 )
+# Traces that plotly leaves out of the legend by default.
+NO_LEGEND = (
+    "choropleth", "choroplethmap", "choroplethmapbox", "cone", "densitymap", "densitymapbox",
+    "heatmap", "heatmapgl", "histogram2d", "isosurface", "mesh3d", "streamtube", "surface", "volume",
+)
 BARS = ("bar", "histogram", "waterfall", "funnel")
 
 # Layout settings that plotly applies to the whole figure.
@@ -192,7 +197,7 @@ class _Merger:
         title = (layout.get("title") or {}).get("text")
         right = RIGHT
         if _has_legend(traces, layout):
-            shown = [str(t.get("name", "")) for t in traces if t.get("showlegend") is not False]
+            shown = [str(t.get("name", "")) for t in traces if _in_legend(t)]
             if any(t.get("type") in ("pie", "sunburst") for t in traces):
                 shown += [str(v) for t in traces for v in _labels(t)]
             legend = layout.get("legend") or {}
@@ -252,7 +257,7 @@ class _Merger:
             trace["legend"] = names[trace.get("legend", "legend")]
         if "showlegend" in _valid(kind):
             # The merged figure has more traces, so plotly would show other legends.
-            trace["showlegend"] = "legend" in names and trace.get("showlegend") is not False
+            trace["showlegend"] = "legend" in names and _in_legend(trace)
         for part in _dicts(trace):
             if "coloraxis" in part:
                 part["coloraxis"] = names[part["coloraxis"]]
@@ -452,13 +457,18 @@ def _labels(trace):
     return () if labels is None or isinstance(labels, dict) else labels
 
 
+def _in_legend(trace):
+    """Traces drawn with a color scale stay out of the legend unless asked."""
+    return bool(trace.get("showlegend", trace.get("type") not in NO_LEGEND))
+
+
 def _has_legend(traces, layout):
     """Follow the rule of plotly: two traces, a pie, or an explicit showlegend."""
     if layout.get("showlegend") is False:
         return False
     shown = [
         t for t in traces
-        if t.get("showlegend") is not False
+        if _in_legend(t)
         and t.get("visible") is not False
         and "showlegend" in _valid(t.get("type", "scatter"))
     ]
